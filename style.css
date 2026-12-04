@@ -31,9 +31,21 @@ h1{font-family:var(--head);font-weight:400;font-size:clamp(42px,13vw,62px);line-
 
 .primary{border:0;border-bottom:6px solid var(--yellow-d);border-radius:18px;background:var(--yellow);color:var(--ink);font-family:var(--head);font-size:19px;padding:16px 22px 14px;width:min(100%,330px);min-height:58px;cursor:pointer;transition:transform .08s,border-bottom-width .08s}
 .primary:active{transform:translateY(4px);border-bottom-width:2px}
+.primary.pink{background:#ff5fb0;border-bottom-color:#b8327a;color:#fff}
+.secondary{margin-top:10px;border:1px solid #ffffff33;border-bottom:4px solid #041a1e;border-radius:16px;background:var(--panel);color:var(--paper);font-family:var(--head);font-size:15px;padding:12px 18px;width:min(100%,330px);min-height:48px;cursor:pointer}
+.secondary:active{transform:translateY(3px);border-bottom-width:1px}
+#game.noar .tip{display:none}
+.ult{position:relative;overflow:hidden;--p:0;color:#fff;border-color:#ff8fcf66;background:linear-gradient(90deg,#ff5fb0cc calc(var(--p)*100%),#06262cb8 calc(var(--p)*100%))}
+.ult:disabled{color:#ffffffa0}
+.ult.ready{background:linear-gradient(90deg,#ff3f6f,#ffb13f,#ffe94f,#4fe08a,#4fb6ff,#9b5cff);color:#111;animation:ultPulse .9s ease-in-out infinite}
+.ult.active{background:linear-gradient(90deg,#ff3f6f,#ffb13f,#ffe94f,#4fe08a,#4fb6ff,#9b5cff);background-size:300% 100%;color:#111;animation:ultRun .6s linear infinite}
+.ult span{position:relative}
+@keyframes ultPulse{50%{transform:scale(1.03)}}
+@keyframes ultRun{to{background-position:300% 0}}
 .record{margin:16px 0 0;color:#bcd8da;font-size:14px}
 .record b{color:var(--yellow);font-family:var(--head);font-weight:400;font-size:17px}
 .marker-link{margin-top:16px;color:var(--mint);font-size:14px;font-weight:700;text-underline-offset:3px}
+.heart-link{margin-top:10px;color:#ff8fcf}
 .small{color:#7fa3a6;margin:14px 0 0;font-size:12px;line-height:1.4}
 
 /* ================= Игра ================= */

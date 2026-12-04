@@ -6,7 +6,9 @@ const CAR_Y=.0437, MAXV=180, SEGS=12;
 const LANES=3, LANE0=.245, LANEW=.07;
 let laneF=1, laneT=1, fxBoost=0;
 const obstacles=[];   /* конусы-препятствия: {u: доля круга, lane: полоса, el, hit} */
+let mode='race';      /* 'race' — маркер Hiro (машинка), 'chase' — маркер ♥ (погоня, см. chase.js) */
 let car=null,running=false,accelerating=false,started=false,markerVisible=false;
+let boost=1;          /* множитель скорости (ульта в погоне — x2) */
 let speed=0,distance=0,laps=0,lapTime=0,best=0,last=0,raf=0,toastTimer=0,audio=null;
 
 /* Путь машинки по трассе (скруглённый прямоугольник), 1 единица = ширина маркера */
@@ -44,7 +46,7 @@ function drawSpeed(dt){
     litCache=lit;
     for(let i=0;i<SEGS;i++)segs.children[i].classList.toggle('on',i<lit);
   }
-  $('speed').textContent=Math.round(speed);
+  $('speed').textContent=Math.round(speed*boost);
   game.style.setProperty('--fx',Math.max(speed/MAXV,fxBoost).toFixed(2));
 }
 
@@ -73,8 +75,7 @@ function mk(tag,attrs,parent){
   for(const k in attrs)e.setAttribute(k,attrs[k]);
   parent.appendChild(e);return e;
 }
-function buildExtras(){
-  const g=$('trackExtras');
+function buildExtras(g,withCones){
   const Y=.0435;
   /* бордюры: красно-белые сегменты по внешнему и внутреннему краю асфальта */
   function curbRing(h,off,n){
@@ -109,6 +110,7 @@ function buildExtras(){
   }
   tree(0,0,.041,.8);
   [[-.465,-.465],[.465,-.465],[-.465,.465],[.465,.465]].forEach(p=>tree(p[0],p[1],.0275,1.1));
+  if(!withCones)return;
   /* конусы-препятствия: на каждом участке свободна хотя бы одна полоса */
   obstacles.length=0;
   [[.12,0],[.27,1],[.42,0],[.55,2],[.68,1],[.82,0],[.92,1]].forEach(([u,lane])=>{
@@ -123,15 +125,20 @@ function buildExtras(){
 function mountScene(){
   $('sceneHost').innerHTML=$('sceneTpl').innerHTML;
   car=$('car');
-  buildExtras();
-  const marker=$('hiroMarker');
-  marker.addEventListener('markerFound',()=>{
-    markerVisible=true;scan.classList.add('hidden');
-    if(running)setHint('Трасса найдена! Жми газ','ok');
-  });
-  marker.addEventListener('markerLost',()=>{
-    markerVisible=false;scan.classList.remove('hidden');
-    if(running)setHint('Маркер потерян — верни его в кадр','warn');
+  buildExtras($('trackExtras'),true);
+  buildExtras($('trackExtras2'),false);
+  [['hiroMarker','race'],['heartMarker','chase']].forEach(([id,m])=>{
+    const marker=$(id);
+    marker.addEventListener('markerFound',()=>{
+      if(m!==mode)setMode(m);
+      markerVisible=true;scan.classList.add('hidden');
+      if(running)setHint(m==='chase'?'Секретная погоня! Жми газ и догоняй':'Трасса найдена! Жми газ','ok');
+    });
+    marker.addEventListener('markerLost',()=>{
+      if(m!==mode)return;
+      markerVisible=false;scan.classList.remove('hidden');
+      if(running)setHint('Маркер потерян — верни его в кадр','warn');
+    });
   });
 }
 
@@ -151,10 +158,23 @@ async function checkCamera(){
   }
 }
 
+/* Переключение режима: Hiro — обычная гонка, ♥ — погоня за альтушкой */
+function setMode(m){
+  mode=m;
+  game.dataset.mode=m;
+  $('lanes').classList.toggle('hidden',m==='chase');
+  $('ultRow').classList.toggle('hidden',m!=='chase');
+  $('lblTime').textContent=m==='chase'?'Погоня':'Время круга';
+  $('lblBest').textContent=m==='chase'?'До неё':'Рекорд';
+  reset();
+  if(m==='chase')showToast('Догони альтушку! 💘');
+}
+
 function reset(){
   speed=0;distance=0;laps=0;lapTime=0;started=false;litCache=-1;laneF=1;laneT=1;fxBoost=0;
   obstacles.forEach(o=>{o.hit=false;o.el.setAttribute('visible','true')});
-  $('laps').textContent='0';$('lapTime').textContent='0.0';$('best').textContent=fmt(best);
+  $('laps').textContent='0';$('lapTime').textContent='0.0';$('best').textContent=mode==='chase'?'—':fmt(best);
+  if(typeof chaseReset==='function')chaseReset();
   drawSpeed();
   if(car){car.setAttribute('position',`0 ${CAR_Y} ${-laneS(1)*.31}`);car.setAttribute('rotation','0 90 0')}
 }
@@ -171,13 +191,64 @@ async function start(){
 
   const err=await checkCamera();   /* разрешение запрашивается по нажатию кнопки, ошибка показывается текстом */
   if(err){setHint(err,'warn');return}
+  try{await loadARjs()}catch(e){setHint('Не удалось загрузить AR.js — проверь интернет','warn');return}
 
   mountScene();
   reset();
   running=true;accelerating=false;last=0;markerVisible=false;
   scan.classList.remove('hidden');
-  setHint('Наведи камеру на маркер Hiro','wait');
+  setHint('Наведи камеру на маркер Hiro или ♥','wait');
   raf=requestAnimationFrame(update);
+}
+
+function loadARjs(){
+  if(AFRAME.systems.arjs)return Promise.resolve();
+  return new Promise((ok,fail)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js';
+    s.onload=ok;s.onerror=fail;document.head.appendChild(s);
+  });
+}
+
+/* Игра прямо в браузере: без камеры и маркера, трасса висит перед виртуальной камерой */
+function startNoAR(m){
+  cancelAnimationFrame(raf);
+  initAudio();
+  intro.classList.add('hidden');
+  game.classList.remove('hidden');
+  document.documentElement.classList.add('playing');
+  document.body.classList.add('playing');
+  game.classList.add('noar');
+  $('sceneHost').innerHTML=$('sceneTpl').innerHTML
+    .replace(/arjs="[^"]*"/,'background="color:#1b4e57"')
+    .replace('<a-marker preset="hiro" id="hiroMarker">',`<a-entity id="hiroMarker" class="stage" visible="${m==='race'}">`)
+    .replace('<a-marker type="pattern" url="heart.patt" id="heartMarker">',`<a-entity id="heartMarker" class="stage" visible="${m==='chase'}">`)
+    .replace(/<\/a-marker>/g,'</a-entity>');
+  const cam=document.querySelector('#sceneHost [camera]');
+  cam.setAttribute('camera','fov:60;active:true');
+  cam.setAttribute('position','0 0 0');
+  placeStage();
+  addEventListener('resize',placeStage);
+  car=$('car');
+  buildExtras($('trackExtras'),true);
+  buildExtras($('trackExtras2'),false);
+  setMode(m);
+  running=true;accelerating=false;last=0;markerVisible=true;
+  scan.classList.add('hidden');
+  setHint(m==='chase'?'Жми газ (или пробел) и догоняй!':'Жми газ (или пробел), стрелки — смена полосы','ok');
+  raf=requestAnimationFrame(update);
+}
+
+/* Трасса всегда целиком в кадре: расстояние считается от размера окна (кнопки снизу занимают ~30% высоты) */
+function placeStage(){
+  const a=innerWidth/innerHeight,tanV=Math.tan(30*Math.PI/180);
+  const zH=.95/tanV;            /* влезть по высоте */
+  const zW=.72/(tanV*a);        /* влезть по ширине */
+  const z=Math.max(zH,zW,1.1);
+  document.querySelectorAll('#sceneHost .stage').forEach(e=>{
+    e.setAttribute('position',{x:0,y:.02*z,z:-z});
+    e.setAttribute('rotation',{x:55,y:0,z:0});
+  });
 }
 
 /* Общая рамка для видео и AR-сцены (режим «cover» с сохранением пропорций видео) */
@@ -216,6 +287,13 @@ function pointAt(d){
 function laneS(f){return(LANE0+f*LANEW)/.31}   /* масштаб базового пути для полосы f */
 
 function onLap(){
+  if(mode==='chase'){
+    lapTime=0;
+    showToast(`Круг ${laps}: альтушка всё ещё впереди`);
+    beep(520);beep(390,.12);
+    if(navigator.vibrate)navigator.vibrate(40);
+    return;
+  }
   obstacles.forEach(o=>{o.hit=false;o.el.setAttribute('visible','true')});
   const time=lapTime;lapTime=0;
   const record=best>0&&time<best;
@@ -235,8 +313,8 @@ function update(t){
   if(started)lapTime+=dt;
   speed=accelerating?Math.min(speed+55*dt,MAXV):Math.max(speed-75*dt,0);
   laneF+=(laneT-laneF)*Math.min(1,dt*9);          /* плавная смена полосы */
-  const sc=laneS(laneF);
-  distance+=(speed/MAXV)*.25*dt/sc;               /* скорость в мире одинакова: внутренняя полоса короче и быстрее */
+  const sc=mode==='chase'?laneS(1):laneS(laneF);
+  distance+=(speed/MAXV)*.25*boost*dt/sc;               /* скорость в мире одинакова: внутренняя полоса короче и быстрее */
   const p=pointAt(distance);
   if(car){
     const bob=Math.sin(t/55)*.0012*(speed/MAXV);
@@ -245,7 +323,7 @@ function update(t){
   }
   /* столкновение с конусом */
   const u=(distance%total)/total;
-  for(const o of obstacles){
+  if(mode==='race')for(const o of obstacles){
     if(o.hit)continue;
     let du=Math.abs(u-o.u);du=Math.min(du,1-du);
     if(du<.016&&Math.abs(laneF-o.lane)<.6){
@@ -256,6 +334,7 @@ function update(t){
       if(navigator.vibrate)navigator.vibrate(120);
     }
   }
+  if(typeof chaseUpdate==='function')chaseUpdate(t,dt);
   drawSpeed(dt);
   const ls=lapTime<60?lapTime.toFixed(1):fmt(lapTime);
   if(ls!==lapShown){lapShown=ls;$('lapTime').textContent=ls}
@@ -270,7 +349,10 @@ function gas(on){
   accelerating=on;
   if(on)started=true;
   go.classList.toggle('on',on);
-  if(running&&markerVisible)setHint(on?'Едем!':'Держи газ, чтобы ехать быстрее','ok');
+  if(running&&markerVisible){
+    if(mode==='chase')setHint(on?'Догоняй!':'Держи газ — она уходит','ok');
+    else setHint(on?'Едем!':'Держи газ, чтобы ехать быстрее','ok');
+  }
 }
 go.addEventListener('pointerdown',e=>{e.preventDefault();gas(true)});
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>go.addEventListener(ev,()=>gas(false)));
@@ -279,6 +361,18 @@ function changeLane(d){laneT=Math.max(0,Math.min(LANES-1,laneT+d))}
 $('laneIn').addEventListener('pointerdown',e=>{e.preventDefault();changeLane(-1)});
 $('laneOut').addEventListener('pointerdown',e=>{e.preventDefault();changeLane(1)});
 $('startBtn').addEventListener('click',start);
+$('playChase').addEventListener('click',()=>startNoAR('chase'));
+$('playRace').addEventListener('click',()=>startNoAR('race'));
+
+/* Клавиатура: пробел / ↑ — газ, ↓ — тормоз, ← → — полосы */
+addEventListener('keydown',e=>{
+  if(!running||e.repeat)return;
+  if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();gas(true)}
+  else if(e.code==='ArrowDown'){e.preventDefault();gas(false);speed=0}
+  else if(e.code==='ArrowLeft'&&mode==='race')changeLane(-1);
+  else if(e.code==='ArrowRight'&&mode==='race')changeLane(1);
+});
+addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='ArrowUp')gas(false)});
 
 /* Выход = перезагрузка страницы: так камера и AR.js гарантированно освобождаются */
 $('exitBtn').addEventListener('click',()=>{running=false;cancelAnimationFrame(raf);location.reload()});

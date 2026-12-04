@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Russo+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+  <!-- AR.js подключается скриптом только для режима с камерой: иначе он сам включает веб-камеру и ломает обзор -->
 </head>
 <body>
 <main id="app">
@@ -43,12 +43,16 @@
     <ol class="steps">
       <li>Откройте игру на телефоне в Safari или Chrome</li>
       <li>Покажите камере маркер Hiro: на экране или на бумаге</li>
+      <li>Маркер с сердцем открывает секретную погоню 💘</li>
       <li>Жмите газ, меняйте полосы и объезжайте конусы</li>
     </ol>
 
-    <button id="startBtn" class="primary">Открыть трассу</button>
+    <button id="playChase" class="primary pink">Погоня в браузере 💘</button>
+    <button id="playRace" class="secondary">Гонка в браузере (без камеры)</button>
+    <button id="startBtn" class="secondary">AR с камерой и маркером</button>
     <p id="bestWrap" class="record hidden">Лучший круг: <b id="bestIntro">—</b> с</p>
     <a class="marker-link" href="hiro.png" target="_blank" rel="noopener">Нужен маркер? Открыть Hiro</a>
+    <a class="marker-link heart-link" href="heart-marker.png" target="_blank" rel="noopener">Секретный маркер ♥ (погоня)</a>
     <p class="small">Для AR нужен доступ к камере и соединение HTTPS.</p>
   </section>
 
@@ -56,18 +60,18 @@
   <section id="game" class="hidden">
     <div class="topbar">
       <div class="stat panel"><small>Круги</small><strong id="laps" class="c-yellow">0</strong></div>
-      <div class="stat panel"><small>Время круга</small><strong><span id="lapTime">0.0</span><i> с</i></strong></div>
-      <div class="stat panel"><small>Рекорд</small><strong><span id="best">—</span></strong></div>
+      <div class="stat panel"><small id="lblTime">Время круга</small><strong><span id="lapTime">0.0</span><i> с</i></strong></div>
+      <div class="stat panel"><small id="lblBest">Рекорд</small><strong><span id="best">—</span></strong></div>
       <button id="exitBtn" class="exit panel" aria-label="Выйти">×</button>
     </div>
 
-    <div id="hint" class="pill panel" data-state="wait"><i class="dot"></i><span id="hintText">Наведи камеру на маркер Hiro</span></div>
+    <div id="hint" class="pill panel" data-state="wait"><i class="dot"></i><span id="hintText">Наведи камеру на маркер Hiro или ♥</span></div>
     <div id="toast" class="toast panel"></div>
 
     <!-- AR-сцена создаётся скриптом по нажатию кнопки (см. script.js) -->
     <div id="sceneHost"></div>
 
-    <div id="scan" class="scan"><span></span><span></span><span></span><span></span><p>Найди маркер Hiro</p></div>
+    <div id="scan" class="scan"><span></span><span></span><span></span><span></span><p>Найди маркер Hiro или ♥</p></div>
     <div id="fx" class="fx"></div>
 
     <div class="speedo">
@@ -75,7 +79,11 @@
       <div id="segs" class="segs"></div>
     </div>
 
-    <div class="lanes">
+    <div id="ultRow" class="lanes hidden">
+      <button id="ultBtn" class="lane ult" disabled><span id="ultText">Ульта: Лансер 🚗</span></button>
+    </div>
+
+    <div id="lanes" class="lanes">
       <button id="laneIn" class="lane">‹ Внутрь</button>
       <button id="laneOut" class="lane">Наружу ›</button>
     </div>
@@ -131,10 +139,23 @@
         </a-entity>
       </a-entity>
     </a-marker>
+
+    <!-- Секретный маркер ♥: погоня. Голову альтушки и голову парня добавляет script.js -->
+    <a-marker type="pattern" url="heart.patt" id="heartMarker">
+      <a-entity id="track2">
+        <a-box position="0 .0125 0" width="1" height=".025" depth="1" color="#7a3d8f"></a-box>
+        <a-box position="0 .032 0" width=".84" height=".014" depth=".84" color="#3a404c"></a-box>
+        <a-box position="0 .033 0" width=".42" height=".016" depth=".42" color="#c25aa8"></a-box>
+        <a-entity id="trackExtras2"></a-entity>
+        <a-entity id="girl"></a-entity>
+        <a-entity id="boy"></a-entity>
+      </a-entity>
+    </a-marker>
     <a-entity camera></a-entity>
   </a-scene>
 </template>
 
 <script src="script.js"></script>
+<script src="chase.js"></script>
 </body>
 </html>
